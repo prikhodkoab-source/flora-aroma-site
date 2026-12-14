@@ -25,10 +25,12 @@ export function readSiteReceipts(site) {
     if(!/^[a-z0-9]+(?:-[a-z0-9]+)*\.json$/.test(name))fail("Invalid editorial release name");
     const slug=name.slice(0,-5), envelope=JSON.parse(regular(join(dir,name)));
     const raw=Buffer.from(envelope.payload,"base64"),sig=Buffer.from(envelope.signature,"base64");
-    const key=createPublicKey(regular(join(site,"config/editorial-release-public.pem")));
+    // A one-use public key is pinned to the exact payload. Existing receipts retain the original key.
+    const fingerprint=sha(raw);
+    const scoped=join(site,"config/editorial-release-keys",fingerprint+".pem");
+    const key=createPublicKey(regular(existsSync(scoped) ? scoped : join(site,"config/editorial-release-public.pem")));
     if(raw.length>128000||sig.length!==64||key.asymmetricKeyType!=="ed25519"||!verify(null,raw,key,sig))
       fail("Unsigned or invalid editorial release");
-    const fingerprint=sha(raw);
     if(!allowed.includes(fingerprint)||receipts.has(fingerprint))fail("Editorial release not enrolled");
     receipts.add(fingerprint);
     const proof=JSON.parse(raw);
